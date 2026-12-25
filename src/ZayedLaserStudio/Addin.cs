@@ -8,6 +8,7 @@ using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SolidWorks.Interop.swpublished;
 using ZayedLaserStudio.Core;
+using ZayedLaserStudio.Features;
 using ZayedLaserStudio.UI;
 
 namespace ZayedLaserStudio
@@ -299,11 +300,9 @@ namespace ZayedLaserStudio
 
         public int EnableAlways() => 1;
 
-        public void OnInitPart() => ShowPhaseMessage("تهيئة ملف ليزر (Init Laser Part)", "المرحلة 2",
-            "هيضيف تلقائيًا متغيرات T / Kerf / Fit_Clearance / Min_Bridge ويجهّز نسختي Flat و Bent.");
+        public void OnInitPart() => InitPartTool.Run(_swApp, _settings);
 
-        public void OnLivingHinge() => ShowPhaseMessage("أداة Living Hinge", "المرحلة 2",
-            "هتحوّل الخطوط المفتوحة لـ Thin Cut بعرض Kerf وتجهز Flat ↔ Bent مع فحص R_min.");
+        public void OnLivingHinge() => LivingHingeTool.Run(_swApp, _settings);
 
         public void OnLibrary() => ShowPhaseMessage("مكتبة الأنماط والتعاشيق", "المرحلة 4",
             "هتدرج أنماط Living Hinge ووصلات Tab/Slot ومربع معايرة 100×100 مم ومشط Fit-Test.");

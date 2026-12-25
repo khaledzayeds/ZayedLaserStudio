@@ -1,0 +1,77 @@
+<Window x:Class="ZayedLaserStudio.UI.LivingHingeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="أداة Living Hinge — قطع وثني"
+        Width="450" Height="455"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#FAF7F2"
+        FlowDirection="RightToLeft"
+        FontFamily="Segoe UI">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="أداة Living Hinge (تحويل الخطوط إلى Thin Cut)" FontSize="14.5" FontWeight="Bold" Foreground="#2D2620" Margin="0,0,0,10"/>
+
+            <!-- Sketch summary card -->
+            <Border Background="White" BorderBrush="#E2D8CA" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock x:Name="TxtSketchInfo" Text="الاسكتش المحدد: —" FontSize="12" FontWeight="SemiBold" Foreground="#2D2620"/>
+                    <TextBlock x:Name="TxtSketchDims" Text="الأبعاد: —" FontSize="11.5" Foreground="#7A6D5E" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="عرض الشق Kerf (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtKerf" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight" TextChanged="OnParamChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="أقل نصف قطر آمن R_min (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtRMin" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight" TextChanged="OnParamChanged"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="طول منطقة الثني L (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtArcLen" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight" TextChanged="OnParamChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="زاوية الثني المطلوبة (درجة):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtBendAngle" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight" TextChanged="OnParamChanged"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Live Safety Box -->
+            <Border x:Name="BorderSafety" Background="#F1F7ED" BorderBrush="#9DBB8D" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,4,0,10">
+                <StackPanel>
+                    <TextBlock x:Name="TxtRadiusCalc" Text="نصف قطر الانحناء المتوقع: R = — mm" FontSize="12" FontWeight="SemiBold" Foreground="#2E5A27"/>
+                    <TextBlock x:Name="TxtSafetyStatus" Text="آمن للثني — تذكّر أن تكون ألياف الخشب موازية للشقوق." FontSize="11" Foreground="#3D6B35" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <CheckBox x:Name="ChkCreateConfigs" Content="إنشاء/تجهيز نسختي Flat و Bent داخل الملف تلقائيًا" IsChecked="True" Margin="0,2,0,6" Foreground="#2D2620"/>
+            <CheckBox x:Name="ChkBothDirections" Content="قطع Through All في الاتجاهين (أضمن لكل المستويات)" IsChecked="True" Foreground="#2D2620"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+            <Button Content="تنفيذ القطع (Thin Cut)" Width="155" Padding="8" Background="#9A5B2A" Foreground="White" FontWeight="SemiBold" Margin="0,0,8,0" Click="BtnApply_Click"/>
+            <Button Content="إلغاء" Width="90" Padding="8" Background="White" BorderBrush="#E2D8CA" Click="BtnCancel_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
