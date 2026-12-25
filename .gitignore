@@ -1,0 +1,17 @@
+## Visual Studio / .NET
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+*.pdb
+*.nupkg
+TestResults/
+*.dbmdl
+*.jfm
+
+## OS
+Thumbs.db
+.DS_Store

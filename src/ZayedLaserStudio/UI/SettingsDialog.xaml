@@ -1,0 +1,66 @@
+<Window x:Class="ZayedLaserStudio.UI.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إعدادات Zayed Laser Studio"
+        Width="440" Height="410"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#FAF7F2"
+        FlowDirection="RightToLeft"
+        FontFamily="Segoe UI">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="الإعدادات الأساسية" FontSize="15" FontWeight="Bold" Foreground="#2D2620" Margin="0,0,0,12"/>
+
+            <TextBlock Text="مسار مجلد العمل (Zayed_Studio):" FontSize="12" Foreground="#5C5044"/>
+            <TextBox x:Name="TxtWorkspace" Margin="0,4,0,10" Padding="6" FlowDirection="LeftToRight"/>
+
+            <TextBlock Text="أمر تشغيل Python (لتغليف ZIP لاحقًا):" FontSize="12" Foreground="#5C5044"/>
+            <TextBox x:Name="TxtPython" Margin="0,4,0,10" Padding="6" FlowDirection="LeftToRight"/>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="السُمك الافتراضي T (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtThickness" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="الـ Kerf الافتراضي (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtKerf" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="أقل كوبري آمن Min_Bridge (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtMinBridge" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="أقل نصف قطر ثني R_min (مم):" FontSize="12" Foreground="#5C5044"/>
+                    <TextBox x:Name="TxtMinRadius" Margin="0,4,0,0" Padding="6" FlowDirection="LeftToRight"/>
+                </StackPanel>
+            </Grid>
+
+            <CheckBox x:Name="ChkAutoFolders" Content="إنشاء هيكلة فولدرات Zayed_Studio تلقائيًا عند الحفظ" Margin="0,6,0,0" Foreground="#2D2620"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,14,0,0">
+            <Button Content="حفظ الإعدادات" Width="120" Padding="8" Background="#9A5B2A" Foreground="White" FontWeight="SemiBold" Margin="0,0,8,0" Click="BtnSave_Click"/>
+            <Button Content="إلغاء" Width="90" Padding="8" Background="White" BorderBrush="#E2D8CA" Click="BtnCancel_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
