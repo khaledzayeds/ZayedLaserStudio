@@ -165,7 +165,9 @@ msbuild src\ZayedLaserStudio\ZayedLaserStudio.csproj /p:Configuration=Release /p
 
 دبل كليك على `update-and-open.bat` في جذر الريبو. بيعمل بالترتيب:
 
-1. **يوصل لآخر نسخة**: `git fetch origin` ويقارن الـHEAD بـ`origin/v2/foundation-patterns-flatbent-dxf`. لو فيه جديد يعمل `git pull --ff-only`، ولو هو على آخر كوميت يطبع «مفيش تحديث» وينطّ للبيلد. ولو إنت على فرع تاني بيحوّل للفرع الصح لوحده.
+1. **يوصل لآخر نسخة** — بطريقتين حسب اللي عندك:
+   - **عندك clone بـgit** (فيه `.git`): `git fetch origin` ويقارن الـHEAD بـ`origin/v2/foundation-patterns-flatbent-dxf`. لو فيه جديد يعمل `git pull --ff-only`، ولو هو على آخر كوميت يطبع «مفيش تحديث» وينطّ للبيلد. ولو إنت على فرع تاني بيحوّل للفرع الصح لوحده.
+   - **عندك فولدر متحمّل من GitHub** (الـzip، ومفيهوش `.git` — دي الحالة اللي كانت بتطلع `fatal: not a git repository`): مابيعتبرهاش خطأ. بينزّل الفرع كـzip من `codeload.github.com`، بيفكها بـ`Expand-Archive -Force` في فولدر مؤقت، وبينسخ محتواها فوق فولدر المشروع — **من غير ما يمسح `update.log` ومن غير ما يستبدل السكربت نفسه وهو شغال**، وبعدها بيكمّل بيلد وتسجيل وفتح. ونفس المسار ده بيشتغل تلقائيًا لو `git` مش متثبّت على الجهاز أصلاً.
 2. **يبني** Release|x64 بـMSBuild من Visual Studio 2022 — بيدوّر عليه بـ`vswhere` الأول، وبعدها في مسارات Community / Professional / Enterprise / BuildTools (Program Files و Program Files (x86)).
 3. **يسجّل** بـ`RegAsm /codebase` من `Framework64` (v4.0.30319).
 4. **يفتح سوليد وركس** من `C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe`، ولو مش موجود بيقولك تفتحه بنفسك.

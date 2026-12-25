@@ -4,13 +4,17 @@ cd /d "%~dp0"
 
 rem ============================================================
 rem  Zayed Laser Studio - update, build, register, open.
-rem  One double-click: pulls the latest v2 branch, builds it,
-rem  registers the add-in and starts SolidWorks.
+rem  One double-click: gets the latest v2 branch (git if this is
+rem  a clone, otherwise the branch zip), builds it, registers the
+rem  add-in and starts SolidWorks.
 rem ============================================================
 
 set "BRANCH=v2/foundation-patterns-flatbent-dxf"
+set "REPO=khaledzayeds/ZayedLaserStudio"
 set "PROJECT=src\ZayedLaserStudio\ZayedLaserStudio.csproj"
+set "ROOT=%~dp0"
 set "LOG=%~dp0update.log"
+set "ZIPURL=https://codeload.github.com/%REPO%/zip/refs/heads/%BRANCH%"
 
 call :Log "=== start ==="
 
@@ -34,17 +38,22 @@ exit /b 0
 cd /d "%~dp0"
 call :Log "elevated OK"
 
-rem ---- 1) tools present? --------------------------------------
+rem ---- 1) how do we get the code? -----------------------------
+if not exist "%ROOT%.git" (
+    call :Log "no .git here - this is a downloaded folder, using the branch zip"
+    goto :zipmode
+)
 where git >nul 2>&1
 if errorlevel 1 (
-    echo.
-    echo [ERROR] git is not installed or not on PATH.
-    call :Log "FAIL: git missing"
-    pause
-    exit /b 1
+    call :Log "git is not installed - falling back to the branch zip"
+    goto :zipmode
 )
+goto :gitmode
 
-rem ---- 2) pull the branch -------------------------------------
+rem ============================================================
+rem  A) cloned repo: fetch, compare, fast-forward
+rem ============================================================
+:gitmode
 call :Log "fetch origin"
 git fetch origin 2>&1
 if errorlevel 1 (
@@ -77,7 +86,7 @@ if /i "!LOCAL!"=="!REMOTE!" (
     goto :build
 )
 
-echo [1/4] New commits found: !LOCAL! -^> !REMOTE!
+echo [1/4] New commits found: !LOCAL! to !REMOTE!
 call :Log "pulling !LOCAL! to !REMOTE!"
 git pull --ff-only origin "%BRANCH%" 2>&1
 if errorlevel 1 (
@@ -89,9 +98,68 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+goto :build
 
+rem ============================================================
+rem  B) downloaded folder (no .git): pull the branch zip
+rem ============================================================
+:zipmode
+echo [1/4] Downloading the latest %BRANCH% ...
+call :Log "downloading %ZIPURL%"
+
+set "TMPZIP=%TEMP%\zayedlaser-v2.zip"
+set "TMPDIR=%TEMP%\zayedlaser-v2-extract"
+if exist "!TMPZIP!" del /q "!TMPZIP!" >nul 2>&1
+if exist "!TMPDIR!" rmdir /s /q "!TMPDIR!" >nul 2>&1
+
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri '!ZIPURL!' -OutFile '!TMPZIP!' -UseBasicParsing; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 (
+    echo.
+    echo [ERROR] Download failed. Check the connection and try again.
+    call :Log "FAIL: download"
+    pause
+    exit /b 1
+)
+
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Expand-Archive -LiteralPath '!TMPZIP!' -DestinationPath '!TMPDIR!' -Force; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 (
+    echo.
+    echo [ERROR] Could not unzip the downloaded file.
+    call :Log "FAIL: expand-archive"
+    pause
+    exit /b 1
+)
+
+set "SRC="
+for /d %%d in ("!TMPDIR!\*") do if not defined SRC set "SRC=%%d"
+if not defined SRC (
+    echo.
+    echo [ERROR] The downloaded zip was empty.
+    call :Log "FAIL: empty zip"
+    pause
+    exit /b 1
+)
+
+call :Log "copying !SRC! over %ROOT%"
+rem /E = subfolders; /XF keeps our log and this running script (overwriting a .bat while
+rem cmd is executing it corrupts the run); robocopy exit codes 0-7 are success.
+robocopy "!SRC!" "%ROOT%" /E /XF update.log update-and-open.bat /NFL /NDL /NJH /NJS /NP >nul
+if errorlevel 8 (
+    echo.
+    echo [ERROR] Could not copy the downloaded files over the project folder.
+    echo Close any program using these files and run this again.
+    call :Log "FAIL: robocopy"
+    pause
+    exit /b 1
+)
+
+del /q "!TMPZIP!" >nul 2>&1
+rmdir /s /q "!TMPDIR!" >nul 2>&1
+call :Log "update from zip OK"
+
+rem ============================================================
 :build
-rem ---- 3) build with MSBuild from Visual Studio 2022 ----------
+rem ---- 2) build with MSBuild from Visual Studio 2022 ----------
 echo [2/4] Building Release^|x64 ...
 set "MSBUILD="
 
@@ -135,10 +203,10 @@ if errorlevel 1 (
 )
 call :Log "build OK"
 
-rem ---- 4) register -------------------------------------------
+rem ---- 3) register -------------------------------------------
 echo [3/4] Registering the add-in ...
-set "DLL=%~dp0src\ZayedLaserStudio\bin\x64\Release\net48\ZayedLaserStudio.dll"
-if not exist "!DLL!" set "DLL=%~dp0src\ZayedLaserStudio\bin\Release\net48\ZayedLaserStudio.dll"
+set "DLL=%ROOT%src\ZayedLaserStudio\bin\x64\Release\net48\ZayedLaserStudio.dll"
+if not exist "!DLL!" set "DLL=%ROOT%src\ZayedLaserStudio\bin\Release\net48\ZayedLaserStudio.dll"
 
 if not exist "!DLL!" (
     echo.
@@ -168,7 +236,7 @@ if errorlevel 1 (
 )
 call :Log "registered !DLL!"
 
-rem ---- 5) open SolidWorks ------------------------------------
+rem ---- 4) open SolidWorks ------------------------------------
 echo [4/4] Starting SolidWorks ...
 set "SWEXE="
 if exist "%ProgramFiles%\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe" set "SWEXE=%ProgramFiles%\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe"
