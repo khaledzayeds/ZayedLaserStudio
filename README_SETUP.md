@@ -161,7 +161,26 @@ pitchTotal = pitchWood + Kerf        ← ده تعويض الكيرف
 msbuild src\ZayedLaserStudio\ZayedLaserStudio.csproj /p:Configuration=Release /p:Platform=x64
 ```
 
-## 6) إزاي تسجّل
+## 6) تشغيل بدوسة واحدة — `update-and-open.bat`
+
+دبل كليك على `update-and-open.bat` في جذر الريبو. بيعمل بالترتيب:
+
+1. **يوصل لآخر نسخة**: `git fetch origin` ويقارن الـHEAD بـ`origin/v2/foundation-patterns-flatbent-dxf`. لو فيه جديد يعمل `git pull --ff-only`، ولو هو على آخر كوميت يطبع «مفيش تحديث» وينطّ للبيلد. ولو إنت على فرع تاني بيحوّل للفرع الصح لوحده.
+2. **يبني** Release|x64 بـMSBuild من Visual Studio 2022 — بيدوّر عليه بـ`vswhere` الأول، وبعدها في مسارات Community / Professional / Enterprise / BuildTools (Program Files و Program Files (x86)).
+3. **يسجّل** بـ`RegAsm /codebase` من `Framework64` (v4.0.30319).
+4. **يفتح سوليد وركس** من `C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe`، ولو مش موجود بيقولك تفتحه بنفسك.
+
+**الأدمن:** السكربت بيرفع نفسه تلقائيًا (`Start-Process -Verb RunAs`) مرة واحدة في الأول، لأن التسجيل محتاج أدمن. لو رفضت الـUAC بيوقف ويقولك.
+
+**لو البيلد فشل:** بيوقف على طول — **مش بيسجّل ومش بيفتح سوليد وركس**، والأخطاء بتطبع في النافذة وتتكتب في `update.log` جنب السكربت. النسخة القديمة اللي متسجلة قبل كده بتفضل شغالة، فسوليد وركس مش بيتكسر. أي خطوة تفشل (fetch / pull / build / regasm) بتوقف السكربت عندها وتستنى ضغطة زرار عشان تقرا السبب.
+
+**`update.log`**: سطر بكل خطوة بالتاريخ والوقت والنتيجة — أول حاجة تبص عليها لو حاجة مشت غلط.
+
+> لو `git pull --ff-only` رفض لأن عندك تعديلات محلية، السكربت بيقولك بالحرف: `git status` بعدها `git stash` وبعدها شغّله تاني.
+
+---
+
+## 7) إزاي تسجّل
 
 - كليك يمين على **`register.bat`** ← **Run as administrator**.
   بيعمل `RegAsm /codebase` على الـDLL ويكتب مفاتيح:
@@ -172,7 +191,7 @@ msbuild src\ZayedLaserStudio\ZayedLaserStudio.csproj /p:Configuration=Release /p
 
 ---
 
-## 7) حاجات في الـAPI لسه محتاجة تأكيد على جهازك
+## 8) حاجات في الـAPI لسه محتاجة تأكيد على جهازك
 
 مش هنخمّن. النقط دي اتراجعت بالعين مش بالبيلد (مفيش سوليد وركس ولا Windows في بيئة الشغل):
 
@@ -186,7 +205,7 @@ msbuild src\ZayedLaserStudio\ZayedLaserStudio.csproj /p:Configuration=Release /p
 8. **`FeatureCutThin2`** بنفس التوقيع القديم بس بمقاسات الكيرف من المولّد. لو سوليد وركس رفض الـmid-plane (`RevThinDir = 2`)، جرّب `1`.
 9. **`SelectByID2("Front Plane", "PLANE", ...)`** — الاسم الإنجليزي الافتراضي؛ لو الويندوز عربي والقالب اسمه مختلف، حدّد المستوى بنفسك قبل تشغيل الأداة.
 
-## 8) مجلد `devcheck/`
+## 9) مجلد `devcheck/`
 
 ثلاثة مشاريع اختبار بتشتغل بـ`dotnet run` من غير سوليد وركس (محتاجة .NET 8 على أي نظام، ومش جزء من الإضافة):
 
