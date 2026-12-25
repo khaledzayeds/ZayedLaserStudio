@@ -144,11 +144,14 @@ call :Log "copying !SRC! over %ROOT%"
 rem /E  = subfolders, including empty ones.
 rem /XF = skip our log and this running script: overwriting a .bat while cmd is executing it
 rem       corrupts the run.
+rem /XD bin obj .vs = never touch build output or Visual Studio state: a running SolidWorks
+rem       keeps ZayedLaserStudio.dll loaded from bin\, and copying over a loaded DLL is exactly
+rem       the "could not copy" failure (robocopy exit 8).
 rem /R:1 /W:1 = one retry, one second wait, instead of 1,000,000 retries on a locked file.
 rem robocopy exit codes 0-7 are SUCCESS (1 = files copied, 2 = extra files seen, 3 = both).
 rem Only 8 and above is a real failure, and the code is printed either way.
 set "RCLOG=%TEMP%\zayedlaser-robocopy.log"
-robocopy "!SRC!" "%ROOT%" /E /XF update.log update-and-open.bat /NFL /NDL /NJH /NJS /NP /R:1 /W:1 >"%RCLOG%" 2>&1
+robocopy "!SRC!" "%ROOT%" /E /XD bin obj .vs /XF update.log update-and-open.bat /NFL /NDL /NJH /NJS /NP /R:1 /W:1 >"%RCLOG%" 2>&1
 set "RC=!ERRORLEVEL!"
 call :Log "robocopy exit code !RC!"
 echo [1/4] Copy finished (robocopy exit code !RC! - 0..7 is success).
@@ -160,8 +163,8 @@ if !RC! GEQ 8 (
     echo robocopy said:
     type "%RCLOG%"
     echo.
-    echo Close any program that has these files open ^(Visual Studio, SolidWorks,
-    echo antivirus scan^) and run this again.
+    echo Close SolidWorks and Visual Studio first ^(SolidWorks keeps the add-in DLL
+    echo loaded^), then run this again.
     call :Log "FAIL: robocopy exit code !RC!"
     pause
     exit /b 1
