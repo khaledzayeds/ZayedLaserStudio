@@ -2,147 +2,145 @@ using System;
 using System.Text;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
+using ZayedLaser.Geometry;
 using ZayedLaserStudio.Core;
+using ZayedLaserStudio.Core.Hosting;
 using ZayedLaserStudio.UI;
 
 namespace ZayedLaserStudio.Features
 {
+    /// <summary>
+    /// The hinge tool: take the area of the selected sketch, generate the chosen pattern inside
+    /// it from the bend radius, then cut that field into BOTH the Flat and the Bent
+    /// configuration.
+    ///
+    /// Phase 1 cut whichever configuration happened to be active, so the Bent configuration came
+    /// out solid and had to be redone by hand.
+    /// </summary>
     public static class LivingHingeTool
     {
         public static void Run(ISldWorks swApp, StudioSettings settings)
         {
             if (swApp == null) return;
+
             IModelDoc2 doc = swApp.ActiveDoc as IModelDoc2;
             if (doc == null || doc.GetType() != (int)swDocumentTypes_e.swDocPART)
             {
-                System.Windows.MessageBox.Show(
-                    "من فضلك افتح ملف Part أولًا.",
-                    Addin.AddinTitle,
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Warning);
+                Warn("من فضلك افتح ملف Part أولًا.");
                 return;
             }
 
             SketchStats stats = SketchAnalyzer.AnalyzeSelectedSketch(doc, out IFeature sketchFeature);
             if (stats == null || stats.TotalSegments == 0)
             {
-                System.Windows.MessageBox.Show(
-                    "من فضلك حدّد اسكتش (Sketch) يحتوي على خطوط الـ Living Hinge من شجرة التصميم أولًا (أو افتحه للتعديل).",
-                    Addin.AddinTitle,
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Warning);
+                Warn("من فضلك حدّد اسكتش (Sketch) بيحدد مساحة الهينج من شجرة التصميم، أو افتحه للتعديل.");
                 return;
             }
 
-            // Read Kerf & R_Min from Part equations if available, otherwise fall back to settings
             double kerfMm = EquationsHelper.GetGlobalVariable(doc, "Kerf") ?? settings.DefaultKerfMm;
             double rMinMm = EquationsHelper.GetGlobalVariable(doc, "R_Min") ?? settings.DefaultMinBendRadiusMm;
 
-            var dlg = new LivingHingeDialog(stats, kerfMm, rMinMm);
+            var dlg = new LivingHingeDialog(stats, kerfMm, rMinMm, settings.DefaultThicknessMm);
             if (dlg.ShowDialog() != true) return;
 
             try
             {
-                // Make sure sketch feature is selected before FeatureCut4
-                if (sketchFeature != null)
-                {
-                    doc.ClearSelection2(true);
-                    sketchFeature.Select2(false, 0);
-                }
-
-                // Exit active sketch edit mode if user was editing it
                 if (doc.SketchManager?.ActiveSketch != null)
-                {
                     doc.SketchManager.InsertSketch(true);
-                }
 
-                // SolidWorks API uses meters
-                double kerfMeters = dlg.KerfMm / 1000.0;
-                bool bothDirs = dlg.BothDirections;
+                double width = stats.WidthMm > 1.0 ? stats.WidthMm : 100.0;
+                double height = stats.HeightMm > 1.0 ? stats.HeightMm : 60.0;
+                double radius = dlg.CalculatedRadiusMm > 0.5 ? dlg.CalculatedRadiusMm : settings.DefaultBendRadiusMm;
 
-                // Perform Thin Feature Extrude Cut directly using exact SW 2024 SP5.0 API signature:
-                // RevThinDir = 2 (Mid-Plane), which splits Thk1 evenly (Thk1/2 each side = exact Kerf width).
-                IFeature cutFeat = doc.FeatureManager.FeatureCutThin2(
-                    Sd: !bothDirs,
-                    Flip: false,
-                    Dir: false,
-                    T1: (int)swEndConditions_e.swEndCondThroughAll,
-                    T2: (int)(bothDirs ? swEndConditions_e.swEndCondThroughAll : swEndConditions_e.swEndCondBlind),
-                    D1: 0.01,
-                    D2: 0.01,
-                    Dchk1: false,
-                    Dchk2: false,
-                    Ddir1: false,
-                    Ddir2: false,
-                    Dang1: 0.0,
-                    Dang2: 0.0,
-                    OffsetReverse1: false,
-                    OffsetReverse2: false,
-                    TranslateSurface1: false,
-                    TranslateSurface2: false,
-                    Thk1: kerfMeters,
-                    Thk2: 0.0,
-                    EndThk: 0.0,
-                    RevThinDir: 2, // 2 = Mid-plane
-                    CapEnds: 0,
-                    AddBends: false,
-                    BendRad: 0.0,
-                    UseFeatScope: true,
-                    UseAutoSelect: true,
-                    T0: (int)swStartConditions_e.swStartSketchPlane,
-                    StartOffset: 0.0,
-                    FlipStartOffset: false);
+                HingeFieldSpec spec = HingePatternCatalog.BuildSpec(
+                    settings, dlg.SelectedPatternId, width, height, radius, settings.DefaultThicknessMm);
 
-                if (cutFeat == null)
+                HingeField field = HingeFieldGenerator.Generate(spec);
+
+                if (field.Paths.Count == 0)
                 {
-                    System.Windows.MessageBox.Show(
-                        "تعذّر تنفيذ Thin Cut تلقائيًا على هذا الاسكتش.\n" +
-                        "تأكد أن الخطوط تقع فوق جسم صلب (Extruded Body) وحاول مرة أخرى.",
-                        Addin.AddinTitle,
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Warning);
+                    Warn("النمط ماولّدش أي مسار قص. راجع أبعاد الاسكتش المحدد.");
                     return;
                 }
 
-                // Rename feature clearly
-                try { cutFeat.Name = $"Zayed_HingeCut_{dlg.KerfMm:0.##}mm"; } catch { }
+                var log = new StringBuilder();
+                var host = new SwHingeHost(swApp, doc, line => log.AppendLine(line));
 
-                // Ensure Flat & Bent configurations if requested
-                if (dlg.CreateConfigs)
-                {
-                    EquationsHelper.EnsureConfiguration(doc, "Flat", "النسخة المسطحة الجاهزة لتصدير DXF");
-                    EquationsHelper.EnsureConfiguration(doc, "Bent", "النسخة المثنية للـ Assembly والرندر");
-                }
+                FlatBentPlanResult plan = FlatBentPlanner.Apply(host, dlg.SelectedPatternId, field.Paths, dlg.KerfMm);
 
-                doc.EditRebuild3();
+                // Flexible-ready: name the bend values so a Flex feature (or a Motion Study
+                // equation) can drive them, and so the numbers live in the model, not in a dialog.
+                TrySetEquation(doc, "ZL_BendAngle", dlg.BendAngleDeg);
+                TrySetEquation(doc, "ZL_BendRadius", radius);
+                TrySetEquation(doc, "Kerf", dlg.KerfMm);
 
-                var sb = new StringBuilder();
-                sb.AppendLine($"✓ تم قطع {stats.LineCount} خط Living Hinge بنجاح بعرض {dlg.KerfMm:0.###} mm (Mid-Plane)!");
-                sb.AppendLine($"نصف قطر الانحناء المتوقع: R = {dlg.CalculatedRadiusMm:0.1} mm (الحد الآمن: {dlg.MinRadiusMm:0.#} mm)");
-                if (dlg.CalculatedRadiusMm < dlg.MinRadiusMm)
-                    sb.AppendLine("⚠ تنبيه: نصف القطر ضيق وقد يحتاج لزيادة عرض منطقة الهينج.");
-                if (dlg.CreateConfigs)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("تم تجهيز نسختي Flat و Bent.");
-                    sb.AppendLine("لإضافة الثني في نسخة Bent:");
-                    sb.AppendLine("Insert → Features → Flex → Bending → Angle = " + $"{dlg.BendAngleDeg:0.#}°");
-                }
+                settings.DefaultPatternId = dlg.SelectedPatternId;
+                settings.DefaultBendRadiusMm = radius;
 
-                System.Windows.MessageBox.Show(
-                    sb.ToString(),
-                    Addin.AddinTitle,
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Information);
+                Report(plan, field, log.ToString());
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show(
-                    "حدث خطأ أثناء تنفيذ أداة Living Hinge:\n" + ex.Message,
-                    Addin.AddinTitle,
-                    System.Windows.MessageBoxButton.OK,
-                    System.Windows.MessageBoxImage.Error);
+                Warn("حدث خطأ أثناء تنفيذ أداة الهينج:\n" + ex.Message);
             }
+        }
+
+        private static void TrySetEquation(IModelDoc2 doc, string name, double valueMm)
+        {
+            try
+            {
+                EquationsHelper.SetGlobalVariable(doc, name, valueMm);
+            }
+            catch
+            {
+                // An equation that cannot be written must not sink a cut that already happened.
+            }
+        }
+
+        private static void Report(FlatBentPlanResult plan, HingeField field, string log)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine(plan.Success ? "✓ تم قص الهينج في Flat و Bent." : "⚠ الهينج اتعمل جزئيًا.");
+            sb.AppendLine();
+            sb.AppendLine(string.Format("النمط: {0}", field.Spec.Pattern != null ? field.Spec.Pattern.NameAr : "-"));
+            sb.AppendLine(string.Format("المسافة بين القصات: {0:0.00} مم | الشد: {1:0}% من حد الخشب",
+                field.Spec.PitchMm, field.Spec.StrainRatio * 100.0));
+            sb.AppendLine(string.Format("عدد مسارات القص: {0} | طول القص: {1:0} مم",
+                field.Paths.Count, field.TotalCutLengthMm));
+            sb.AppendLine();
+
+            foreach (ConfigurationOutcome outcome in plan.Configurations)
+            {
+                sb.AppendLine(string.Format("{0} {1}: {2}",
+                    outcome.Ok ? "✓" : "✗",
+                    outcome.Configuration,
+                    outcome.Ok ? "قص موجود ومتأكد" : (outcome.Error ?? "غير معروف")));
+            }
+
+            foreach (string warning in field.Warnings)
+                sb.AppendLine("⚠ " + warning);
+
+            if (!string.IsNullOrWhiteSpace(log))
+            {
+                sb.AppendLine();
+                sb.AppendLine("سجل:");
+                sb.Append(log);
+            }
+
+            System.Windows.MessageBox.Show(
+                sb.ToString(),
+                Addin.AddinTitle,
+                System.Windows.MessageBoxButton.OK,
+                plan.Success ? System.Windows.MessageBoxImage.Information : System.Windows.MessageBoxImage.Warning);
+        }
+
+        private static void Warn(string message)
+        {
+            System.Windows.MessageBox.Show(
+                message,
+                Addin.AddinTitle,
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Warning);
         }
     }
 }

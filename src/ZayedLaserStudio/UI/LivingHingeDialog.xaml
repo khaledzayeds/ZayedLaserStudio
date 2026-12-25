@@ -25,6 +25,15 @@
                 </StackPanel>
             </Border>
 
+            <!-- Pattern table -->
+            <Border Background="White" BorderBrush="#E2D8CA" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="نمط الهينج" FontSize="12" FontWeight="SemiBold" Foreground="#5C5044"/>
+                    <ComboBox x:Name="CmbPattern" Margin="0,4,0,6" Padding="6" SelectionChanged="OnPatternChanged"/>
+                    <TextBlock x:Name="TxtPatternInfo" Text="—" FontSize="11" Foreground="#7A6D5E" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

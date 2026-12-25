@@ -46,19 +46,34 @@ namespace ZayedLaserStudio
 
         public bool ConnectToSW(object ThisSW, int Cookie)
         {
-            _swApp = (ISldWorks)ThisSW;
-            _addinCookie = Cookie;
-            _settings = SettingsService.Load();
+            // Nothing may escape ConnectToSW: an unhandled exception here makes SolidWorks
+            // drop the add-in with no message and no trace of what failed.
+            try
+            {
+                _swApp = ThisSW as ISldWorks;
+                if (_swApp == null) return false;
 
-            _swApp.SetAddinCallbackInfo2(0, this, _addinCookie);
-            _cmdMgr = _swApp.GetCommandManager(_addinCookie);
+                _addinCookie = Cookie;
+                _settings = SettingsService.Load();
 
-            BuildCommandManager();
-            BuildTaskPane();
-            AttachEvents();
+                _swApp.SetAddinCallbackInfo2(0, this, _addinCookie);
+                _cmdMgr = _swApp.GetCommandManager(_addinCookie);
 
-            UpdateTaskPaneStatus();
-            return true;
+                BuildCommandManager();
+                BuildTaskPane();
+                AttachEvents();
+
+                UpdateTaskPaneStatus();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Report once, then leave the host running: a half-built add-in is better
+                // than a broken SolidWorks session.
+                ShowStartupError(ex);
+                TryCleanupAfterFailedConnect();
+                return false;
+            }
         }
 
         public bool DisconnectFromSW()
@@ -80,9 +95,13 @@ namespace ZayedLaserStudio
                     _wpfHost = null;
                 }
 
+                _taskPaneControl = null;
+
                 if (_cmdMgr != null)
                 {
-                    _cmdMgr.RemoveCommandGroup(MainCmdGroupId);
+                    // RemoveCommandGroup2 also clears the registry entry; the old
+                    // RemoveCommandGroup left a stale group behind on every reload.
+                    _cmdMgr.RemoveCommandGroup2(MainCmdGroupId, true);
                     Marshal.ReleaseComObject(_cmdMgr);
                     _cmdMgr = null;
                 }
@@ -100,6 +119,88 @@ namespace ZayedLaserStudio
             catch
             {
                 return false;
+            }
+        }
+
+        private void TryCleanupAfterFailedConnect()
+        {
+            try
+            {
+                DetachEvents();
+            }
+            catch { }
+
+            try
+            {
+                if (_taskpaneView != null)
+                {
+                    _taskpaneView.DeleteView();
+                    Marshal.ReleaseComObject(_taskpaneView);
+                    _taskpaneView = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_wpfHost != null)
+                {
+                    _wpfHost.Dispose();
+                    _wpfHost = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_cmdMgr != null)
+                {
+                    _cmdMgr.RemoveCommandGroup2(MainCmdGroupId, true);
+                    Marshal.ReleaseComObject(_cmdMgr);
+                    _cmdMgr = null;
+                }
+            }
+            catch { }
+        }
+
+        private void ShowStartupError(Exception ex)
+        {
+            try
+            {
+                System.Windows.MessageBox.Show(
+                    "تعذّر تحميل إضافة Zayed Laser Studio:\n" + ex.Message +
+                    "\n\nالتفاصيل الكاملة في: " + LogPath,
+                    AddinTitle,
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Error);
+            }
+            catch
+            {
+                // A message box can fail too (no interactive desktop); the log file remains.
+            }
+        }
+
+        private static string LogPath => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "ZayedLaserStudio",
+            "addin.log");
+
+        internal static void Log(string message)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(LogPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                File.AppendAllText(
+                    LogPath,
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine,
+                    new System.Text.UTF8Encoding(false));
+            }
+            catch
+            {
+                // Logging must never throw into SolidWorks.
             }
         }
 
@@ -226,6 +327,14 @@ namespace ZayedLaserStudio
             string tpIcon = Path.Combine(AddinDir, "Icons", "taskpane_20.png");
             _taskpaneView = _swApp.CreateTaskpaneView2(tpIcon, "Zayed Laser Studio");
 
+            if (_taskpaneView == null)
+            {
+                // The ribbon still works without the task pane, so log and carry on rather
+                // than failing the whole add-in load.
+                Log("CreateTaskpaneView2 returned null; task pane skipped.");
+                return;
+            }
+
             _taskPaneControl = new StudioTaskPane(
                 onInitPart: OnInitPart,
                 onLivingHinge: OnLivingHinge,
@@ -247,17 +356,48 @@ namespace ZayedLaserStudio
 
         private void UpdateTaskPaneStatus()
         {
-            if (_taskPaneControl == null || _swApp == null) return;
-            IModelDoc2 doc = _swApp.ActiveDoc as IModelDoc2;
-            string title = doc == null ? "لا يوجد ملف مفتوح" : Path.GetFileName(doc.GetTitle());
-            string kind = doc == null
-                ? "—"
-                : ((swDocumentTypes_e)doc.GetType()).ToString().Replace("swDoc", "");
-
-            _taskPaneControl.Dispatcher.Invoke(() =>
+            try
             {
-                _taskPaneControl.UpdateStatus(title, kind, _settings);
-            });
+                if (_taskPaneControl == null || _swApp == null) return;
+
+                IModelDoc2 doc = _swApp.ActiveDoc as IModelDoc2;
+
+                string title;
+                string kind;
+                if (doc == null)
+                {
+                    title = "لا يوجد ملف مفتوح";
+                    kind = "—";
+                }
+                else
+                {
+                    string rawTitle = null;
+                    try { rawTitle = doc.GetTitle(); } catch { }
+                    title = string.IsNullOrEmpty(rawTitle) ? "(بدون اسم)" : Path.GetFileName(rawTitle);
+                    kind = ((swDocumentTypes_e)doc.GetType()).ToString().Replace("swDoc", "");
+                }
+
+                // BeginInvoke, not Invoke: this runs from a SolidWorks notification thread and
+                // Invoke would block that thread until the UI thread is free. During document
+                // load and shutdown that is how add-ins deadlock SolidWorks.
+                StudioTaskPane pane = _taskPaneControl;
+                StudioSettings settings = _settings;
+                pane.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        pane.UpdateStatus(title, kind, settings);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("Task pane update failed: " + ex.Message);
+                    }
+                }));
+            }
+            catch (Exception ex)
+            {
+                Log("UpdateTaskPaneStatus failed: " + ex.Message);
+            }
         }
 
         #endregion
@@ -266,31 +406,62 @@ namespace ZayedLaserStudio
 
         private void AttachEvents()
         {
-            if (_swApp is SldWorks sw)
+            try
             {
-                sw.ActiveDocChangeNotify += OnActiveDocChange;
-                sw.FileNewNotify2 += OnFileNewNotify;
+                if (_swApp is SldWorks sw)
+                {
+                    sw.ActiveDocChangeNotify += OnActiveDocChange;
+                    sw.FileNewNotify2 += OnFileNewNotify;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("AttachEvents failed: " + ex.Message);
             }
         }
 
         private void DetachEvents()
         {
-            if (_swApp is SldWorks sw)
+            try
             {
-                sw.ActiveDocChangeNotify -= OnActiveDocChange;
-                sw.FileNewNotify2 -= OnFileNewNotify;
+                if (_swApp is SldWorks sw)
+                {
+                    sw.ActiveDocChangeNotify -= OnActiveDocChange;
+                    sw.FileNewNotify2 -= OnFileNewNotify;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("DetachEvents failed: " + ex.Message);
             }
         }
 
+        // These two run on SolidWorks' notification thread, mid-document-load. Anything that
+        // throws here is swallowed by COM and shows up later as a "SolidWorks has stopped
+        // working" dialog, so both are wrapped and always return 0.
         private int OnActiveDocChange()
         {
-            UpdateTaskPaneStatus();
+            try
+            {
+                UpdateTaskPaneStatus();
+            }
+            catch (Exception ex)
+            {
+                Log("OnActiveDocChange failed: " + ex.Message);
+            }
             return 0;
         }
 
         private int OnFileNewNotify(object NewDoc, int DocType, string TemplateName)
         {
-            UpdateTaskPaneStatus();
+            try
+            {
+                UpdateTaskPaneStatus();
+            }
+            catch (Exception ex)
+            {
+                Log("OnFileNewNotify failed: " + ex.Message);
+            }
             return 0;
         }
 
@@ -300,35 +471,58 @@ namespace ZayedLaserStudio
 
         public int EnableAlways() => 1;
 
-        public void OnInitPart() => InitPartTool.Run(_swApp, _settings);
+        public void OnInitPart() => SafeRun("Init Part", () => InitPartTool.Run(_swApp, _settings));
 
-        public void OnLivingHinge() => LivingHingeTool.Run(_swApp, _settings);
+        public void OnLivingHinge() => SafeRun("Living Hinge", () => LivingHingeTool.Run(_swApp, _settings));
 
-        public void OnLibrary() => ShowPhaseMessage("مكتبة الأنماط والتعاشيق", "المرحلة 4",
-            "هتدرج أنماط Living Hinge ووصلات Tab/Slot ومربع معايرة 100×100 مم ومشط Fit-Test.");
+        /// <summary>
+        /// Runs a ribbon/task-pane command so that no exception can cross the COM boundary.
+        /// </summary>
+        private static void SafeRun(string toolName, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                Log(toolName + " failed: " + ex);
+                try
+                {
+                    System.Windows.MessageBox.Show(
+                        "حدث خطأ في أداة " + toolName + ":\n" + ex.Message,
+                        AddinTitle,
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
+                }
+                catch { }
+            }
+        }
 
-        public void OnThicknessVariants() => ShowPhaseMessage("توليد السمكات المتعددة", "المرحلة 3",
-            "هتطلع نسخ 3mm / 4mm / 6mm وتشغّل فحص التداخل Interference Detection.");
+        public void OnLibrary() => SafeRun("Library", () => ShowPhaseMessage("مكتبة الأنماط والتعاشيق", "المرحلة 4",
+            "هتدرج أنماط Living Hinge ووصلات Tab/Slot ومربع معايرة 100×100 مم ومشط Fit-Test."));
 
-        public void OnExportDxf() => ShowPhaseMessage("تصدير DXF للقص", "المرحلة 3",
-            "هتصدّر الأجزاء المسطحة بطبقات CUT / SCORE / ENGRAVE / GUIDE جاهزة لـ CorelDRAW.");
+        public void OnThicknessVariants() => SafeRun("Thickness Variants", () => ShowPhaseMessage("توليد السمكات المتعددة", "المرحلة 3",
+            "هتطلع نسخ 3mm / 4mm / 6mm وتشغّل فحص التداخل Interference Detection."));
 
-        public void OnShowcase() => ShowPhaseMessage("تصدير العرض 3D و .glb", "المرحلة 5",
-            "هتصدّر صور العرض وExploded View وموديل .glb تفاعلي للموقع.");
+        public void OnExportDxf() => SafeRun("Export DXF", () => ExportDxfTool.Run(_swApp, _settings));
 
-        public void OnBuildBundle() => ShowPhaseMessage("تجهيز حزمة الموقع ZIP", "المرحلة 5",
-            "هتشغّل bundle_packager.py وتطلع ملف ZD-XXX-name.zip جاهز للرفع على zayed-design.web.app.");
+        public void OnShowcase() => SafeRun("Showcase", () => ShowPhaseMessage("تصدير العرض 3D و .glb", "المرحلة 5",
+            "هتصدّر صور العرض وExploded View وموديل .glb تفاعلي للموقع."));
 
-        public void OnSettings()
+        public void OnBuildBundle() => SafeRun("Site Bundle", () => ShowPhaseMessage("تجهيز حزمة الموقع ZIP", "المرحلة 5",
+            "هتشغّل bundle_packager.py وتطلع ملف ZD-XXX-name.zip جاهز للرفع على zayed-design.web.app."));
+
+        public void OnSettings() => SafeRun("Settings", () =>
         {
             var dlg = new SettingsDialog(_settings);
             if (dlg.ShowDialog() == true)
             {
-                _settings = dlg.UpdatedSettings;
+                _settings = dlg.UpdatedSettings ?? _settings;
                 SettingsService.Save(_settings);
                 UpdateTaskPaneStatus();
             }
-        }
+        });
 
         private void ShowPhaseMessage(string toolName, string phase, string details)
         {

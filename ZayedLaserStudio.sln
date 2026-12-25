@@ -4,6 +4,8 @@ VisualStudioVersion = 18.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZayedLaserStudio", "src\ZayedLaserStudio\ZayedLaserStudio.csproj", "{B7E3C2A1-4F9D-4A6E-9B1C-8D2E5F6A7B8C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZayedLaser.Geometry", "src\ZayedLaser.Geometry\ZayedLaser.Geometry.csproj", "{3C1D8A55-6E42-4B71-9F0C-2A7B4D6E8F13}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -14,6 +16,10 @@ Global
 		{B7E3C2A1-4F9D-4A6E-9B1C-8D2E5F6A7B8C}.Debug|x64.Build.0 = Debug|x64
 		{B7E3C2A1-4F9D-4A6E-9B1C-8D2E5F6A7B8C}.Release|x64.ActiveCfg = Release|x64
 		{B7E3C2A1-4F9D-4A6E-9B1C-8D2E5F6A7B8C}.Release|x64.Build.0 = Release|x64
+		{3C1D8A55-6E42-4B71-9F0C-2A7B4D6E8F13}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3C1D8A55-6E42-4B71-9F0C-2A7B4D6E8F13}.Debug|x64.Build.0 = Debug|Any CPU
+		{3C1D8A55-6E42-4B71-9F0C-2A7B4D6E8F13}.Release|x64.ActiveCfg = Release|Any CPU
+		{3C1D8A55-6E42-4B71-9F0C-2A7B4D6E8F13}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

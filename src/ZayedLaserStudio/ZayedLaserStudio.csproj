@@ -14,10 +14,13 @@
     <AssemblyTitle>Zayed Laser Studio</AssemblyTitle>
     <Product>Zayed Laser Studio for SolidWorks 2024</Product>
     <Company>Zayed Designs</Company>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <ComVisible>true</ComVisible>
     <EnableComHosting>false</EnableComHosting>
     <SolidWorksRedistPath>C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\api\redist</SolidWorksRedistPath>
+    <!-- SolidWorks installs its interop assemblies into the GAC. Copying our own copies next
+         to the add-in DLL makes SolidWorks load a second, version-mismatched set, which is the
+         classic "add-in disappears after an update" failure. Copy Local = False on all three. -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,23 +28,22 @@
     <Reference Include="SolidWorks.Interop.sldworks">
       <HintPath>$(SolidWorksRedistPath)\SolidWorks.Interop.sldworks.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
-      <Private>true</Private>
+      <Private>false</Private>
     </Reference>
     <Reference Include="SolidWorks.Interop.swconst">
       <HintPath>$(SolidWorksRedistPath)\SolidWorks.Interop.swconst.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
-      <Private>true</Private>
+      <Private>false</Private>
     </Reference>
     <Reference Include="SolidWorks.Interop.swpublished">
       <HintPath>$(SolidWorksRedistPath)\SolidWorks.Interop.swpublished.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
-      <Private>true</Private>
+      <Private>false</Private>
     </Reference>
-    <Reference Include="SolidWorks.Interop.swcommands">
-      <HintPath>$(SolidWorksRedistPath)\SolidWorks.Interop.swcommands.dll</HintPath>
-      <EmbedInteropTypes>false</EmbedInteropTypes>
-      <Private>true</Private>
-    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZayedLaser.Geometry\ZayedLaser.Geometry.csproj" />
   </ItemGroup>
 
   <ItemGroup>
